@@ -141,6 +141,7 @@ export default defineConfig({
             { text: 'Remote', link: '/tools/remote' },
             { text: 'Advanced', link: '/tools/advanced' },
             { text: 'Context & Config', link: '/tools/context' },
+            { text: 'Repository Trust', link: '/tools/trust' },
             { text: 'LFS', link: '/tools/lfs' },
             { text: 'Git Flow', link: '/tools/flow' },
             { text: 'Worktree', link: '/tools/worktree' },
