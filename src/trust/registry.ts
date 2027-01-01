@@ -2,22 +2,27 @@ import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+/** Trust duration for a repository grant. */
 export type TrustScope = 'session' | 'always';
 
+/** Resolves an existing path to its canonical form. */
 function canonicalize(repoPath: string): string {
   return realpathSync(path.resolve(repoPath));
 }
 
+/** Canonicalizes an existing path; otherwise resolves it without touching the filesystem. */
 function canonicalizeIfExists(repoPath: string): string {
   const resolved = path.resolve(repoPath);
   return existsSync(resolved) ? realpathSync(resolved) : resolved;
 }
 
+/** Returns true when candidate is root itself or a descendant of root. */
 function isWithin(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative === '' || (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
 }
 
+/** Reads persistent grants. A missing or malformed store yields an empty set. */
 function readStore(storePath: string): Set<string> {
   try {
     const parsed: unknown = JSON.parse(readFileSync(storePath, 'utf8'));
@@ -36,6 +41,7 @@ function readStore(storePath: string): Set<string> {
   }
 }
 
+/** Writes persistent grants atomically with owner-only permissions. */
 function writeStore(storePath: string, paths: ReadonlySet<string>): void {
   mkdirSync(path.dirname(storePath), { recursive: true });
   const temporary = storePath + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
@@ -44,10 +50,11 @@ function writeStore(storePath: string, paths: ReadonlySet<string>): void {
   chmodSync(storePath, 0o600);
 }
 
+/** Tracks configured, session, and persistent repository grants. */
 export class TrustRegistry {
   private readonly trustedPaths: readonly string[];
   private readonly sessionPaths = new Set<string>();
-  private readonly persistentPaths: Set<string>;
+  private persistentPaths: Set<string>;
 
   constructor(
     trustedPaths: readonly string[] = [],
@@ -57,6 +64,7 @@ export class TrustRegistry {
     this.persistentPaths = storePath ? readStore(storePath) : new Set<string>();
   }
 
+  /** True when repoPath is a trusted folder or a descendant of one. */
   isTrusted(repoPath: string): boolean {
     const resolved = path.resolve(repoPath);
     if (!existsSync(resolved)) {
@@ -70,29 +78,34 @@ export class TrustRegistry {
     );
   }
 
+  /** Grants trust for the session, or persists it before updating memory. */
   trust(repoPath: string, scope: TrustScope): void {
-    if (scope === 'always' && !this.storePath) {
-      throw new Error('Persistent trust requires a store path');
-    }
     const canonical = canonicalize(repoPath);
-    this.sessionPaths.add(canonical);
     if (scope === 'always') {
-      this.persistentPaths.add(canonical);
-      if (this.storePath) {
-        writeStore(this.storePath, this.persistentPaths);
+      if (!this.storePath) {
+        throw new Error('Persistent trust requires a store path');
       }
+      const next = new Set(this.persistentPaths);
+      next.add(canonical);
+      writeStore(this.storePath, next);
+      this.persistentPaths = next;
     }
+    this.sessionPaths.add(canonical);
   }
 
+  /** Removes grants for repoPath; configured paths stay trusted. */
   revoke(repoPath: string): void {
     const canonical = canonicalize(repoPath);
-    this.sessionPaths.delete(canonical);
-    this.persistentPaths.delete(canonical);
-    if (this.storePath) {
-      writeStore(this.storePath, this.persistentPaths);
+    const nextPersistent = new Set(this.persistentPaths);
+    nextPersistent.delete(canonical);
+    if (this.storePath && nextPersistent.size !== this.persistentPaths.size) {
+      writeStore(this.storePath, nextPersistent);
+      this.persistentPaths = nextPersistent;
     }
+    this.sessionPaths.delete(canonical);
   }
 
+  /** Lists configured, session, and persistent grants without duplicates. */
   list(): string[] {
     return [...new Set([...this.trustedPaths, ...this.sessionPaths, ...this.persistentPaths])];
   }

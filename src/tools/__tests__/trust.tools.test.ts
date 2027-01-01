@@ -4,24 +4,29 @@ import { TrustRequiredError, type TrustGate } from '../../trust/gate.js';
 import { registerTrustTools } from '../trust.tools.js';
 
 interface ToolResult {
+  content?: Array<{ type: string; text: string }>;
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
 
 function setup() {
   const callbacks = new Map<string, (...args: unknown[]) => unknown>();
+  const configs = new Map<string, { inputSchema?: Record<string, unknown> }>();
   const server = {
-    registerTool: vi.fn((name: string, _config: unknown, callback: (...args: unknown[]) => unknown) => {
-      callbacks.set(name, callback);
-    }),
+    registerTool: vi.fn(
+      (name: string, config: { inputSchema?: Record<string, unknown> }, callback: (...args: unknown[]) => unknown) => {
+        callbacks.set(name, callback);
+        configs.set(name, config);
+      },
+    ),
   } as unknown as McpServer;
   const gate = {
     list: vi.fn().mockReturnValue(['/trusted']),
     request: vi.fn().mockResolvedValue(undefined),
-    revoke: vi.fn(),
+    revoke: vi.fn().mockReturnValue({ repoPath: '/repo', stillTrusted: false }),
   } as unknown as TrustGate;
   registerTrustTools(server, gate);
-  return { callbacks, gate };
+  return { callbacks, configs, gate };
 }
 
 async function call(
@@ -32,9 +37,30 @@ async function call(
 }
 
 describe('git_trust', () => {
-  it('lists trusted paths', async () => {
+  it('exposes response_format in the tool schema', () => {
+    const { configs } = setup();
+    expect(configs.get('git_trust')?.inputSchema?.response_format).toBeDefined();
+  });
+
+  it('defaults response_format to markdown and accepts json', () => {
+    const { configs } = setup();
+    const schema = configs.get('git_trust')?.inputSchema?.response_format as { parse(value: unknown): unknown };
+    expect(schema.parse(undefined)).toBe('markdown');
+    expect(schema.parse('markdown')).toBe('markdown');
+    expect(schema.parse('json')).toBe('json');
+  });
+
+  it('renders list results as Markdown by default', async () => {
     const { callbacks } = setup();
     const result = await call(callbacks, { action: 'list' });
+    expect(result.content?.[0]?.text).toBe('Trusted repositories:\n- /trusted\n');
+    expect(result.structuredContent).toEqual({ trustedPaths: ['/trusted'] });
+  });
+
+  it('renders list results as JSON when requested', async () => {
+    const { callbacks } = setup();
+    const result = await call(callbacks, { action: 'list', response_format: 'json' });
+    expect(result.content?.[0]?.text).toBe(JSON.stringify({ trustedPaths: ['/trusted'] }, null, 2));
     expect(result.structuredContent).toEqual({ trustedPaths: ['/trusted'] });
   });
 
@@ -49,7 +75,27 @@ describe('git_trust', () => {
     const { callbacks, gate } = setup();
     const result = await call(callbacks, { action: 'revoke', repo_path: '/repo' });
     expect(gate.revoke).toHaveBeenCalledWith('/repo');
-    expect(result.structuredContent).toEqual({ revoked: true });
+    expect(result.structuredContent).toEqual({ revoked: true, repoPath: '/repo', stillTrusted: false });
+  });
+
+  it('reports when a revocation leaves the repository trusted', async () => {
+    const { callbacks, gate } = setup();
+    vi.mocked(gate.revoke).mockReturnValue({ repoPath: '/repo', stillTrusted: true });
+    const result = await call(callbacks, { action: 'revoke', repo_path: '/repo' });
+    expect(result.structuredContent).toEqual({ revoked: false, repoPath: '/repo', stillTrusted: true });
+    expect(result.content?.[0]?.text).toContain('still trusted');
+  });
+
+  it('returns a structured error for unexpected failures', async () => {
+    const { callbacks, gate } = setup();
+    vi.mocked(gate.request).mockRejectedValue(new Error('boom'));
+    const result = await call(callbacks, { action: 'request', repo_path: '/repo' });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent?.error).toMatchObject({
+      message: 'boom',
+      kind: 'unknown',
+      category: 'git_error',
+    });
   });
 
   it('returns a trust error when approval is denied', async () => {

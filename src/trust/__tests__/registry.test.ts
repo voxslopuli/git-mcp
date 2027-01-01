@@ -1,7 +1,7 @@
-import { mkdtempSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TrustRegistry } from '../registry.js';
 
 const roots: string[] = [];
@@ -91,6 +91,41 @@ describe('TrustRegistry', () => {
     expect(registry.isTrusted(root)).toBe(false);
     expect(new TrustRegistry([], store).isTrusted(root)).toBe(false);
   });
+
+  it('does not trust a path when the persistent store cannot be written', () => {
+    const root = fixture();
+    const blocker = path.join(root, 'blocker');
+    writeFileSync(blocker, 'not a directory');
+    const store = path.join(blocker, 'trust.json');
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const registry = new TrustRegistry([], store);
+      expect(() => registry.trust(root, 'always')).toThrow(/EEXIST|not a directory|ENOTDIR/);
+      expect(registry.isTrusted(root)).toBe(false);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps a persistent grant when the revocation write fails',
+    () => {
+      const root = fixture();
+      const storeDir = path.join(root, 'store');
+      mkdirSync(storeDir);
+      const store = path.join(storeDir, 'trust.json');
+      const registry = new TrustRegistry([], store);
+      registry.trust(root, 'always');
+
+      chmodSync(storeDir, 0o500);
+      try {
+        expect(() => registry.revoke(root)).toThrow(/permission denied|EACCES/);
+        expect(registry.isTrusted(root)).toBe(true);
+      } finally {
+        chmodSync(storeDir, 0o700);
+      }
+    },
+  );
 
   it('treats a corrupt trust store as empty', () => {
     const root = fixture();

@@ -1,11 +1,28 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { resolveRepoPath } from '../config.js';
-import { RepoPathSchema } from '../schemas/index.js';
+import { RepoPathSchema, ResponseFormatSchema } from '../schemas/index.js';
+import { renderMarkdownData } from './render.js';
+import { buildToolError } from '../utils/error-response.js';
 import { TrustRequiredError, trustRequiredResult, type TrustGate } from '../trust/gate.js';
 
+/** Registered actions for git_trust. */
 type TrustAction = 'status' | 'list' | 'request' | 'revoke';
 
+/** Renders trusted repository paths as Markdown bullets. */
+function pathsMarkdown(paths: readonly string[]): string {
+  return paths.length === 0 ? 'No trusted repositories.\n' : paths.map(repoPath => '- ' + repoPath).join('\n') + '\n';
+}
+
+/** Builds the shared success response for a trust result. */
+function respond(markdown: string, result: Record<string, unknown>, format: 'markdown' | 'json') {
+  return {
+    content: [{ type: 'text' as const, text: renderMarkdownData(markdown, result, format) }],
+    structuredContent: result,
+  };
+}
+
+/** Registers the git_trust tool with its status, list, request, and revoke actions. */
 export function registerTrustTools(server: McpServer, gate: TrustGate): void {
   server.registerTool(
     'git_trust',
@@ -15,6 +32,7 @@ export function registerTrustTools(server: McpServer, gate: TrustGate): void {
       inputSchema: {
         action: z.enum(['status', 'list', 'request', 'revoke']).default('status'),
         repo_path: RepoPathSchema,
+        response_format: ResponseFormatSchema,
       },
       annotations: {
         readOnlyHint: false,
@@ -23,38 +41,50 @@ export function registerTrustTools(server: McpServer, gate: TrustGate): void {
         openWorldHint: false,
       },
     },
-    async ({ action, repo_path }: { action: TrustAction; repo_path?: string }) => {
+    async ({
+      action,
+      repo_path,
+      response_format = 'markdown',
+    }: {
+      action: TrustAction;
+      repo_path?: string;
+      response_format: 'markdown' | 'json';
+    }) => {
       try {
         switch (action) {
           case 'status': {
-            const result = { enabled: true, trustedPaths: gate.list() };
-            return {
-              content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-              structuredContent: result,
-            };
+            const trustedPaths = gate.list();
+            const result = { enabled: true, trustedPaths };
+            const markdown = 'Trust enforcement: enabled\n\nTrusted repositories:\n' + pathsMarkdown(trustedPaths);
+            return respond(markdown, result, response_format);
           }
           case 'list': {
-            const result = { trustedPaths: gate.list() };
-            return {
-              content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-              structuredContent: result,
-            };
+            const trustedPaths = gate.list();
+            const result = { trustedPaths };
+            const markdown = 'Trusted repositories:\n' + pathsMarkdown(trustedPaths);
+            return respond(markdown, result, response_format);
           }
           case 'request': {
-            await gate.request(resolveRepoPath(repo_path));
+            const repoPath = resolveRepoPath(repo_path);
+            await gate.request(repoPath);
             const result = { trusted: true };
-            return {
-              content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-              structuredContent: result,
-            };
+            const markdown = 'Repository trust granted.\n\n- ' + repoPath + '\n';
+            return respond(markdown, result, response_format);
           }
           case 'revoke': {
-            gate.revoke(resolveRepoPath(repo_path));
-            const result = { revoked: true };
-            return {
-              content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-              structuredContent: result,
+            const revocation = gate.revoke(resolveRepoPath(repo_path));
+            const result = {
+              revoked: !revocation.stillTrusted,
+              repoPath: revocation.repoPath,
+              stillTrusted: revocation.stillTrusted,
             };
+            const markdown = revocation.stillTrusted
+              ? 'Repository trust was not fully revoked.\n\n' +
+                'The repository is still trusted by another grant (a configured path or a parent grant): ' +
+                revocation.repoPath +
+                '\n'
+              : 'Repository trust revoked.\n\n- ' + revocation.repoPath + '\n';
+            return respond(markdown, result, response_format);
           }
           default:
             throw new Error('Unknown trust action');
@@ -63,7 +93,7 @@ export function registerTrustTools(server: McpServer, gate: TrustGate): void {
         if (error instanceof TrustRequiredError) {
           return trustRequiredResult(error);
         }
-        throw error;
+        return buildToolError(error);
       }
     },
   );

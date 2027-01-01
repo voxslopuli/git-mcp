@@ -6,6 +6,7 @@ import type { ToolErrorResult } from '../utils/error-response.js';
 import { requestApproval, type ApprovalServer } from './approval.js';
 import type { TrustRegistry } from './registry.js';
 
+/** Raised when a repository has no grant and approval is denied or unavailable. */
 export class TrustRequiredError extends Error {
   readonly code = 'TRUST_REQUIRED';
 
@@ -15,6 +16,7 @@ export class TrustRequiredError extends Error {
   }
 }
 
+/** Error payload returned for a trusted-resource request. */
 export interface ResourceErrorResult {
   contents: Array<{ uri: string; mimeType: string; text: string }>;
 }
@@ -41,6 +43,7 @@ function repoPathFrom(value: unknown, decode = false): string | undefined {
   }
 }
 
+/** Builds the tool error payload for a denied trust check. */
 export function trustRequiredResult(error: TrustRequiredError): ToolErrorResult {
   return {
     content: [{ type: 'text', text: 'Error (security_error): ' + error.message }],
@@ -70,6 +73,13 @@ function trustRequiredResourceResult(uri: URL, error: TrustRequiredError): Resou
   };
 }
 
+/** Result of revoking trust for one repository. */
+export interface TrustRevocationResult {
+  repoPath: string;
+  stillTrusted: boolean;
+}
+
+/** Coordinates repository approval and enforces trust at tool and resource boundaries. */
 export class TrustGate {
   private readonly pending = new Map<string, Promise<void>>();
   private readonly denied = new Set<string>();
@@ -80,6 +90,7 @@ export class TrustGate {
     private readonly enabled: boolean = REQUIRE_TRUST,
   ) {}
 
+  /** Allows repoPath when it is trusted; otherwise requests approval. */
   async authorize(repoPath: string | undefined): Promise<void> {
     if (!this.enabled) {
       return;
@@ -123,22 +134,27 @@ export class TrustGate {
     return pending;
   }
 
+  /** Starts explicit approval for repoPath after clearing a cached denial. */
   async request(repoPath: string): Promise<void> {
     const canonicalPath = canonical(repoPath);
     this.denied.delete(canonicalPath);
     return this.authorize(canonicalPath);
   }
 
+  /** Lists effective trusted paths. */
   list(): string[] {
     return this.registry.list();
   }
 
-  revoke(repoPath: string): void {
+  /** Revokes grants for repoPath and reports whether another grant still covers it. */
+  revoke(repoPath: string): TrustRevocationResult {
     const canonicalPath = canonical(repoPath);
     this.registry.revoke(canonicalPath);
     this.denied.delete(canonicalPath);
+    return { repoPath: canonicalPath, stillTrusted: this.registry.isTrusted(canonicalPath) };
   }
 
+  /** Wraps a tool handler so untrusted repository access fails closed. */
   wrapTool<Args, Extra, Result>(
     name: string,
     handler: (args: Args, extra: Extra) => Result | Promise<Result>,
@@ -159,6 +175,7 @@ export class TrustGate {
     };
   }
 
+  /** Wraps a resource handler so untrusted repository access fails closed. */
   wrapResource<Variables, Extra, Result>(
     handler: (uri: URL, variables: Variables, extra: Extra) => Result | Promise<Result>,
   ): (uri: URL, variables: Variables, extra: Extra) => Promise<Result | ResourceErrorResult> {
@@ -179,6 +196,7 @@ export class TrustGate {
   }
 }
 
+/** Installs trust checks by wrapping tool and resource registration. */
 export function installTrustGate(server: McpServer, gate: TrustGate): void {
   const originalRegisterTool = server.registerTool.bind(server) as unknown as (
     name: string,

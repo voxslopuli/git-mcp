@@ -170,6 +170,12 @@ describe('MCP repository trust E2E', () => {
 
     const trust = await callTool(client, 'git_trust', { action: 'list' });
     expect(trust.structuredContent?.trustedPaths).toContain(realpathSync(process.cwd()));
+
+    const trustJson = await callTool(client, 'git_trust', { action: 'list', response_format: 'json' });
+    expect(JSON.parse(trustJson.content?.[0]?.text ?? '{}')).toEqual({ trustedPaths: [realpathSync(process.cwd())] });
+
+    const trustMarkdown = await callTool(client, 'git_trust', { action: 'list', response_format: 'markdown' });
+    expect(trustMarkdown.content?.[0]?.text).toContain('Trusted repositories:');
   });
 
   it('fails closed when approval is declined', async () => {
