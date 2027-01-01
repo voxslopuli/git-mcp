@@ -1,14 +1,20 @@
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { browserApproval } from './browser.js';
 
+/** Server surface needed to ask the MCP client for approval. */
 export type ApprovalServer = Pick<Server, 'getClientCapabilities' | 'elicitInput'>;
+/** Approval outcome for a repository request. */
 export type ApprovalDecision = 'session' | 'always' | 'denied';
+/** Fallback used when MCP elicitation is unavailable. */
 export type ApprovalFallback = (repoPath: string) => Promise<ApprovalDecision>;
 
+/** Options for {@link requestApproval}. */
 export interface ApprovalOptions {
+  /** Fallback used when elicitation is unavailable. */
   fallback?: ApprovalFallback;
 }
 
+/** Asks the MCP client first, then falls back to the browser approval page. */
 export async function requestApproval(
   repoPath: string,
   server: ApprovalServer,

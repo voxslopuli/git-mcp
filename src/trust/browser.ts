@@ -3,12 +3,14 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import type { ApprovalDecision } from './approval.js';
 
+/** Options for the loopback browser approval fallback. */
 export interface BrowserApprovalOptions {
   timeoutMs?: number;
   openUrl?: (url: string) => void | Promise<void>;
   log?: (message: string) => void;
 }
 
+/** Escapes text before it is inserted into the approval page. */
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -18,6 +20,7 @@ function escapeHtml(value: string): string {
     .replaceAll(String.fromCharCode(39), '&#39;');
 }
 
+/** Renders the approval page shown in the browser. */
 function page(repoPath: string, nonce: string): string {
   const safeRepoPath = escapeHtml(repoPath);
   const safeNonce = escapeHtml(nonce);
@@ -182,6 +185,7 @@ function page(repoPath: string, nonce: string): string {
 </html>`;
 }
 
+/** Accepts only loopback requests that carry the approval nonce. */
 function validRequest(req: http.IncomingMessage, url: URL, nonce: string, port: number): boolean {
   const host = req.headers.host?.toLowerCase();
   if (host !== '127.0.0.1:' + port && host !== 'localhost:' + port) {
@@ -200,6 +204,7 @@ function validRequest(req: http.IncomingMessage, url: URL, nonce: string, port: 
   return expectedBuffer.length === receivedBuffer.length && timingSafeEqual(expectedBuffer, receivedBuffer);
 }
 
+/** Opens the approval URL in the platform browser. */
 function openBrowser(url: string): void {
   const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
   const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
@@ -210,6 +215,7 @@ function openBrowser(url: string): void {
   });
 }
 
+/** Renders the page shown after a decision. */
 function resultPage(approved: boolean, repoPath: string): string {
   const title = approved ? 'Repository access approved' : 'Repository access denied';
   const detail = approved
@@ -301,6 +307,7 @@ function resultPage(approved: boolean, repoPath: string): string {
 </html>`;
 }
 
+/** Prompts for approval on a loopback page and denies on timeout or invalid requests. */
 export async function browserApproval(
   repoPath: string,
   options: BrowserApprovalOptions = {},
