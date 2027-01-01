@@ -4,7 +4,7 @@ title: Tool Reference
 
 git-mcp provides grouped root tools with action-based subtools. Every tool accepts a `repo_path` parameter (the absolute path to the Git repository) unless noted otherwise. When `GIT_REPO_PATH` is configured server-side, `repo_path` is optional.
 
-All tools accept a `response_format` parameter: `"markdown"` (default, human-readable) or `"json"` (machine-friendly structured data).
+Most tools accept a `response_format` parameter: `"markdown"` (default, human-readable) or `"json"` (machine-friendly structured data).
 
 ## Tool Groups
 
@@ -15,6 +15,7 @@ All tools accept a `response_format` parameter: `"markdown"` (default, human-rea
 - [Advanced](/tools/advanced) — `git_workspace`: stash, rebase, cherry-pick, bisect, tags, worktrees, submodules.
 - [Worktree](/tools/worktree) — `git_worktree`: path-addressed and branch-addressed worktrees.
 - [Context](/tools/context) — `git_context` with actions `summary`, `search`, `get_config`, `set_config`, `aliases`.
+- [Repository Trust](/tools/trust) — `git_trust`: inspect, request, or revoke repository access.
 - [LFS](/tools/lfs) — `git_lfs`: Git Large File Storage.
 - [Git Flow](/tools/flow) — `git_flow`: drives the git-flow-next CLI.
 - [Workflow](/tools/workflow) — `git_workflow`: resumable multi-step workflow orchestration.
@@ -77,6 +78,12 @@ git_workspace repo_path [action=stash|stash_all|rebase|cherry_pick|bisect|tag|wo
 
 ```text
 git_context   repo_path  [action=summary|search|get_config|set_config|aliases] [query] [limit] [key] [value]
+```
+
+### Repository Trust tool
+
+```text
+git_trust  [action=status|list|request|revoke] [repo_path] [response_format]
 ```
 
 ### LFS tool

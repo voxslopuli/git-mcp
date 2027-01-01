@@ -12,7 +12,7 @@ Built for coding agents in tools like GitHub Copilot, Claude Code, Cursor, and O
 
 ## Features
 
-- **18 tools with 80+ actions** covering everyday Git workflows, advanced recovery, history rewriting, repository analytics, forge pull requests, and external VCS awareness
+- **27 tools by default; 28 with `git_trust` enabled — 176 canonical actions by default, 180 with trust enabled** covering everyday Git workflows, advanced recovery, history rewriting, repository analytics, forge pull requests, and external VCS awareness
 - **Safety-first** — destructive operations require explicit confirmation; force push and hook bypass are opt-in via server config
 - **GPG/SSH signing** for commits and tags, with server-level auto-sign support
 - **Git LFS** — track patterns, manage objects, install hooks, migrate history
@@ -30,6 +30,8 @@ Built for coding agents in tools like GitHub Copilot, Claude Code, Cursor, and O
 - **Cross-platform** — macOS, Linux, Windows (Git for Windows), all covered by CI
 
 ---
+
+Action counts come from the live MCP `tools/list` schemas and exclude `git_flow`’s 54 legacy aliases. Including every schema action value, including those aliases, gives 230 by default and 234 with `git_trust` enabled.
 
 ## Quick Start
 
@@ -82,28 +84,31 @@ Add to `.vscode/mcp.json` in your project:
 
 All configuration is via environment variables. Pass them in your MCP client config:
 
-| Variable                | Default  | Description                                           |
-| ----------------------- | -------- | ----------------------------------------------------- |
-| `GIT_REPO_PATH`         | —        | Default repository path (also: `--repo-path` CLI arg) |
-| `GIT_ALLOW_NO_VERIFY`   | `false`  | Allow `--no-verify` on commit/push (bypasses hooks)   |
-| `GIT_ALLOW_FORCE_PUSH`  | `false`  | Allow `--force` on push                               |
-| `GIT_ALLOW_FLOW_HOOKS`  | `false`  | Allow `git_flow` hooks and filters to execute         |
-| `GIT_AUTO_SIGN_COMMITS` | `false`  | Automatically sign every commit                       |
-| `GIT_AUTO_SIGN_TAGS`    | `false`  | Automatically sign every tag                          |
-| `GIT_SIGNING_KEY`       | —        | Default GPG key ID or SSH key path                    |
-| `GIT_SIGNING_FORMAT`    | —        | Signing format: `openpgp`, `ssh`, or `x509`           |
-| `GIT_ALLOW_BUT`         | `false`  | Enable GitButler awareness (`git_but_check`)          |
-| `GIT_ALLOW_JJ`          | `false`  | Enable Jujutsu awareness (`git_jj_check`)             |
-| `GIT_ALLOW_TANGLED`     | `false`  | Enable Tangled awareness (`git_tangled_check`)        |
-| `GIT_ALLOW_ENTIRE`      | `false`  | Enable Entire awareness (`git_entire_check`)          |
-| `BUT_BINARY`            | `but`    | Override the `but` executable path                    |
-| `JJ_BINARY`             | `jj`     | Override the `jj` executable path                     |
-| `ENTIRE_BINARY`         | `entire` | Override the `entire` executable path                 |
-| `GITHUB_TOKEN`          | —        | GitHub token for `git_pr` REST fallback               |
-| `GITLAB_TOKEN`          | —        | GitLab token for `git_pr` REST fallback               |
-| `FORGEJO_TOKEN`         | —        | Forgejo/Gitea token for `git_pr` REST fallback        |
-| `BITBUCKET_TOKEN`       | —        | Bitbucket token for `git_pr` REST fallback            |
-| `GIT_FORGE_PROVIDER`    | —        | Explicit forge provider for self-hosted instances     |
+| Variable                | Default              | Description                                                  |
+| ----------------------- | -------------------- | ------------------------------------------------------------ |
+| `GIT_REPO_PATH`         | —                    | Default repository path (also: `--repo-path` CLI arg)        |
+| `GIT_REQUIRE_TRUST`     | `false`              | Require repository access approval (also: `--require-trust`) |
+| `GIT_TRUSTED_PATHS`     | —                    | Platform-delimiter list of trusted folders                   |
+| `GIT_TRUST_STORE`       | platform config path | Persistent store for `always` approvals                      |
+| `GIT_ALLOW_NO_VERIFY`   | `false`              | Allow `--no-verify` on commit/push (bypasses hooks)          |
+| `GIT_ALLOW_FORCE_PUSH`  | `false`              | Allow `--force` on push                                      |
+| `GIT_ALLOW_FLOW_HOOKS`  | `false`              | Allow `git_flow` hooks and filters to execute                |
+| `GIT_AUTO_SIGN_COMMITS` | `false`              | Automatically sign every commit                              |
+| `GIT_AUTO_SIGN_TAGS`    | `false`              | Automatically sign every tag                                 |
+| `GIT_SIGNING_KEY`       | —                    | Default GPG key ID or SSH key path                           |
+| `GIT_SIGNING_FORMAT`    | —                    | Signing format: `openpgp`, `ssh`, or `x509`                  |
+| `GIT_ALLOW_BUT`         | `false`              | Enable GitButler awareness (`git_but_check`)                 |
+| `GIT_ALLOW_JJ`          | `false`              | Enable Jujutsu awareness (`git_jj_check`)                    |
+| `GIT_ALLOW_TANGLED`     | `false`              | Enable Tangled awareness (`git_tangled_check`)               |
+| `GIT_ALLOW_ENTIRE`      | `false`              | Enable Entire awareness (`git_entire_check`)                 |
+| `BUT_BINARY`            | `but`                | Override the `but` executable path                           |
+| `JJ_BINARY`             | `jj`                 | Override the `jj` executable path                            |
+| `ENTIRE_BINARY`         | `entire`             | Override the `entire` executable path                        |
+| `GITHUB_TOKEN`          | —                    | GitHub token for `git_pr` REST fallback                      |
+| `GITLAB_TOKEN`          | —                    | GitLab token for `git_pr` REST fallback                      |
+| `FORGEJO_TOKEN`         | —                    | Forgejo/Gitea token for `git_pr` REST fallback               |
+| `BITBUCKET_TOKEN`       | —                    | Bitbucket token for `git_pr` REST fallback                   |
+| `GIT_FORGE_PROVIDER`    | —                    | Explicit forge provider for self-hosted instances            |
 
 ---
 
@@ -285,6 +290,19 @@ Uses the provider CLI (`gh`/`glab`/`tea`) when installed locally, otherwise the 
 | `git_tangled_check` | Detect Tangled hosting; git transport works, PRs via web UI                                 |
 | `git_entire_check`  | Detect Entire CLI and `.entire/` management; use `entire` for session/context queries       |
 
+### Repository Trust (`git_trust`)
+
+With `--require-trust`, the user must grant access to the repository path. Otherwise, the MCP server refuses to work on the files. Useful for sandboxed environments where you want to contain the blast radius of Git even more.
+
+| Action    | Description                                                               |
+| --------- | ------------------------------------------------------------------------- |
+| `status`  | _(default)_ Show trust status and trusted paths                           |
+| `list`    | List trusted paths                                                        |
+| `request` | Request user approval for a repository                                    |
+| `revoke`  | Revoke session or persistent approval when no other grant covers the path |
+
+All actions accept `response_format: "markdown"` (default) or `response_format: "json"`.
+
 ### Health Check (`git_ping`)
 
 Returns server status. Useful for confirming the server is reachable.
@@ -350,6 +368,7 @@ skills/npm-*
 - Force push (`--force`) is disabled unless `GIT_ALLOW_FORCE_PUSH=true`; `force_with_lease` is always available
 - Hook bypass (`--no-verify`) is disabled unless `GIT_ALLOW_NO_VERIFY=true`
 - `git_flow` hook and filter execution is disabled unless `GIT_ALLOW_FLOW_HOOKS=true`
+- With `--require-trust`, the user must grant repository access; otherwise, the MCP server refuses to work on the files
 - Paths are validated against the repository root — traversal attempts are rejected
 - Credentials and tokens are never included in responses
 

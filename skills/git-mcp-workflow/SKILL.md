@@ -122,6 +122,19 @@ The `flow_*` actions need the git-flow-next CLI, same as `git_flow`.
 deciding anything. `flow_remove` keeps the branch; it removes only the worktree, and refuses
 uncommitted work unless you pass `force: true`.
 
+### 9. Repository trust
+
+When the server runs with `--require-trust` or `GIT_REQUIRE_TRUST=true`, repository access needs a grant. `git_trust` manages grants and stays reachable while the gate is active.
+
+- `git_trust action=status` — show trust enforcement and trusted paths
+- `git_trust action=list` — list trusted paths
+- `git_trust action=request repo_path=<path>` — start the approval flow for a repository
+- `git_trust action=revoke repo_path=<path>` — revoke session or persistent grants
+
+`request` runs the same approval flow as automatic gating. MCP elicitation can grant session or always (persistent) access; the browser fallback grants session access only. Configured `GIT_TRUSTED_PATHS` entries and parent grants stay trusted, so check `stillTrusted` after `revoke`.
+
+Denied, cancelled, or timed-out approvals fail closed with `TRUST_REQUIRED`. All actions accept `response_format`: `"markdown"` (default) or `"json"`.
+
 ## Common tool families
 
 - `git_context`, `git_status`, `git_history` for inspection
@@ -135,6 +148,7 @@ uncommitted work unless you pass `force: true`.
 - `git_pr` for pull requests / merge requests on GitHub, GitLab, Forgejo, Gitea, Bitbucket
 - `git_but_check` / `git_jj_check` for external VCS awareness
 - `git_tangled_check` / `git_entire_check` for Tangled/Entire awareness
+- `git_trust` for repository access grants when trust enforcement is enabled
 - `git_docs` when the user needs authoritative Git usage help
 
 See `references/tooling-map.md` for the full tool and action catalog.
@@ -176,6 +190,7 @@ Before you finish, confirm all of the following:
 - Repository context was inspected before any mutation
 - The chosen action matches the branch safety level: local-only rewrite versus shared-history-safe revert
 - Any forceful action was explicitly requested and gated by the relevant server setting
+- Repository access was granted with `git_trust` when trust enforcement is enabled, or the task did not touch repository files
 - Hook or CI failures were treated as real failures rather than bypassed casually
 
 For multi-step or risky work, keep a short checklist in your scratchpad and update it as you go.
@@ -199,6 +214,7 @@ When contributing to this repository itself:
 
 - Use Conventional Commits
 - Prefer the documented tool groups in `docs/tools/`
+- Document new tools in `docs/tools/<name>.md` with a JSON request and a JSON sample response; add `response_format` support and JSDoc comments for new modules
 - Run the full gate before declaring work done:
   - `pnpm typecheck`
   - `pnpm lint`
@@ -214,5 +230,6 @@ When contributing to this repository itself:
 - `references/shell-safety.md`
 - `references/git-concepts.md`
 - `docs/tools/index.md`
+- `docs/tools/trust.md`
 - `docs/guide/safety.md`
 - `docs/development/contributing.md`

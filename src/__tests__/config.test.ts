@@ -9,6 +9,9 @@ beforeEach(() => {
   process.argv = [...originalArgv];
   process.env = { ...originalEnv };
   delete process.env['GIT_REPO_PATH'];
+  delete process.env['GIT_REQUIRE_TRUST'];
+  delete process.env['GIT_TRUSTED_PATHS'];
+  delete process.env['GIT_TRUST_STORE'];
 });
 
 afterEach(() => {
@@ -46,5 +49,38 @@ describe('config module', () => {
   it('resolveRepoPath throws when neither explicit nor default exists', async () => {
     const config = await import('../config.js');
     expect(() => config.resolveRepoPath(undefined)).toThrow('No repository path provided');
+  });
+
+  it('enables trust requirement from --require-trust CLI flag', async () => {
+    process.argv = ['node', 'src/index.ts', '--require-trust'];
+    const config = await import('../config.js');
+    expect(config.REQUIRE_TRUST).toBe(true);
+  });
+
+  it('reads trust requirement from environment', async () => {
+    process.env['GIT_REQUIRE_TRUST'] = 'true';
+    const config = await import('../config.js');
+    expect(config.REQUIRE_TRUST).toBe(true);
+  });
+
+  it('prefers GIT_REQUIRE_TRUST env over CLI flag', async () => {
+    process.argv = ['node', 'src/index.ts', '--require-trust'];
+    process.env['GIT_REQUIRE_TRUST'] = 'false';
+    const config = await import('../config.js');
+    expect(config.REQUIRE_TRUST).toBe(false);
+  });
+
+  it('reads trusted paths using the platform delimiter', async () => {
+    const paths = [path.join(testRoot, 'one'), path.join(testRoot, 'two')];
+    process.env['GIT_TRUSTED_PATHS'] = paths.join(path.delimiter);
+    const config = await import('../config.js');
+    expect(config.TRUSTED_PATHS).toEqual(paths);
+  });
+
+  it('honors the trust store override', async () => {
+    const store = path.join(testRoot, 'trusted.json');
+    process.env['GIT_TRUST_STORE'] = store;
+    const config = await import('../config.js');
+    expect(config.TRUST_STORE).toBe(store);
   });
 });
