@@ -6,7 +6,7 @@ This reference translates common Git intentions into the correct `git-mcp` tool 
 
 ## Canonical Tool Surface
 
-The server exposes **7 grouped tools** plus `git_flow`, `git_worktree`, `git_lfs`, `git_docs`, `git_ping`, `git_rewrite`, `git_analytics`, `git_pr`, `git_but_check`, `git_jj_check`, `git_tangled_check`, and `git_entire_check`. These are the only tools available. Use them exclusively.
+The server exposes **7 grouped tools** plus `git_flow`, `git_worktree`, `git_lfs`, `git_docs`, `git_ping`, `git_rewrite`, `git_analytics`, `git_pr`, `git_trust`, `git_but_check`, `git_jj_check`, `git_tangled_check`, and `git_entire_check`. These are the only tools available. Use them exclusively.
 
 ---
 
@@ -379,6 +379,19 @@ or the releases page). Set `GIT_FLOW_BINARY` to override. A missing binary retur
 
 ---
 
+## `git_trust` — Repository access grants
+
+Registered only when trust enforcement is enabled with `--require-trust` or `GIT_REQUIRE_TRUST=true`.
+
+- `action=status` (default) — show trust enforcement and trusted paths
+- `action=list` — list trusted paths
+- `action=request` — start approval for `repo_path`; MCP elicitation can grant session or always, the browser fallback grants session only
+- `action=revoke` — revoke session or persistent grants for `repo_path`; configured paths and parent grants stay trusted, so check `stillTrusted`
+
+All actions accept `response_format=markdown` (default) or `json`.
+
+---
+
 ## `git_docs` — Official Git documentation
 
 **`action=search`**
@@ -446,6 +459,10 @@ or the releases page). Set `GIT_FLOW_BINARY` to override. A missing binary retur
 | Git Flow feature start   | `git_flow`      | `operation=topic, topic_action=start, topic=feature, name=...`         |
 | Git Flow release finish  | `git_flow`      | `operation=topic, topic_action=finish, topic=release, name=...`        |
 | LFS track patterns       | `git_lfs`       | `action=track, patterns=[...]`                                         |
+| Trust status             | `git_trust`     | `action=status`                                                        |
+| List trusted paths       | `git_trust`     | `action=list`                                                          |
+| Request repository trust | `git_trust`     | `action=request, repo_path=...`                                        |
+| Revoke repository trust  | `git_trust`     | `action=revoke, repo_path=...`                                         |
 | Read git man page        | `git_docs`      | `action=man, query=rebase`                                             |
 
 ---
@@ -458,6 +475,7 @@ or the releases page). Set `GIT_FLOW_BINARY` to override. A missing binary retur
 - Prefer `force_with_lease=true` on `git_remotes action=push` over `force=true`
 - Hard reset and `action=nuke` require `confirm=true`
 - Do not set `no_verify=true` unless the user explicitly requests it and `GIT_ALLOW_NO_VERIFY=true` is set server-side
+- Grant repository access with `git_trust` when trust enforcement is enabled; denied or timed-out approval fails closed with `TRUST_REQUIRED`
 
 ---
 
