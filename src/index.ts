@@ -23,12 +23,14 @@ import { registerLfsTools } from './tools/lfs.tools.js';
 import { registerRewriteTools } from './tools/rewrite.tools.js';
 import { registerWorkflowTools } from './tools/workflow.tools.js';
 import { registerWorkspaceTools } from './tools/workspace.tools.js';
+import { setupTrust } from './trust/setup.js';
 
 const server = new McpServer({
   name: SERVER_NAME,
   version: SERVER_VERSION,
 });
 
+setupTrust(server);
 registerGroupedTools(server);
 registerExternalVcsTools(server);
 registerAnalyticsTools(server);

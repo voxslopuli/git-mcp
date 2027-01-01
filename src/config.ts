@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 /**
@@ -48,6 +49,36 @@ const configured: string | undefined = process.env['GIT_REPO_PATH'] ?? parseCliR
  * Set via the GIT_REPO_PATH environment variable or --repo / --repo-path CLI argument.
  */
 export const DEFAULT_REPO_PATH: string | undefined = configured ? path.resolve(configured) : undefined;
+
+/**
+ * Whether repository access requires trust. Enabled by GIT_REQUIRE_TRUST or --require-trust.
+ * The environment variable takes precedence when set.
+ */
+export const REQUIRE_TRUST: boolean =
+  process.env['GIT_REQUIRE_TRUST'] === undefined
+    ? process.argv.slice(2).includes('--require-trust')
+    : envBool(process.env['GIT_REQUIRE_TRUST']);
+
+function parsePathList(value: string | undefined): string[] {
+  return value
+    ? value
+        .split(path.delimiter)
+        .map(entry => entry.trim())
+        .filter(entry => entry.length > 0)
+    : [];
+}
+
+function defaultTrustStorePath(): string {
+  const configHome =
+    process.platform === 'win32'
+      ? (process.env['APPDATA'] ?? path.join(homedir(), 'AppData', 'Roaming'))
+      : (process.env['XDG_CONFIG_HOME'] ?? path.join(homedir(), '.config'));
+  return path.join(configHome, 'git-mcp', 'trusted.json');
+}
+
+/** Operator-configured trusted folders and the optional persistent trust store. */
+export const TRUSTED_PATHS = parsePathList(process.env['GIT_TRUSTED_PATHS']);
+export const TRUST_STORE = process.env['GIT_TRUST_STORE'] ?? defaultTrustStorePath();
 
 /**
  * Resolves the effective repository path for a tool request.
