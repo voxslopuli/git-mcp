@@ -294,12 +294,14 @@ Uses the provider CLI (`gh`/`glab`/`tea`) when installed locally, otherwise the 
 
 With `--require-trust`, the user must grant access to the repository path. Otherwise, the MCP server refuses to work on the files. Useful for sandboxed environments where you want to contain the blast radius of Git even more.
 
-| Action    | Description                                     |
-| --------- | ----------------------------------------------- |
-| `status`  | _(default)_ Show trust status and trusted paths |
-| `list`    | List trusted paths                              |
-| `request` | Request user approval for a repository          |
-| `revoke`  | Revoke session or persistent approval           |
+| Action    | Description                                                               |
+| --------- | ------------------------------------------------------------------------- |
+| `status`  | _(default)_ Show trust status and trusted paths                           |
+| `list`    | List trusted paths                                                        |
+| `request` | Request user approval for a repository                                    |
+| `revoke`  | Revoke session or persistent approval when no other grant covers the path |
+
+All actions accept `response_format: "markdown"` (default) or `response_format: "json"`.
 
 ### Health Check (`git_ping`)
 

@@ -83,7 +83,7 @@ git_context   repo_path  [action=summary|search|get_config|set_config|aliases] [
 ### Repository Trust tool
 
 ```text
-git_trust  [action=status|list|request|revoke] [repo_path]
+git_trust  [action=status|list|request|revoke] [repo_path] [response_format]
 ```
 
 ### LFS tool
